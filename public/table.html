@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Table JDR</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  #status { position: fixed; top: 8px; right: 8px; color: #f55; font: 14px sans-serif; display: none; }
+  #widgets { position: fixed; inset: 0; pointer-events: none; font-family: system-ui, sans-serif; }
+  .wg { position: absolute; pointer-events: none; transform-origin: center center; color: #eee; touch-action: none; }
+  .wg-init { width: 240px; background: rgba(15,15,20,.82); border: 1px solid rgba(255,255,255,.15); border-radius: 14px; overflow: hidden; }
+  .wg-init header { height: 44px; display: flex; align-items: center; padding: 0 14px; font-size: 18px; font-weight: 600;
+                    color: #a9bcff; border-bottom: 1px solid rgba(255,255,255,.1); }
+  .wg-init header span { flex: 1; }
+  .wg-init.collapsed { width: 160px; }
+  .wg-init.collapsed header { border-bottom: 0; }
+  .wg-row { height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 14px; font-size: 19px; }
+  .wg-row i { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+  .wg-row b { width: 22px; color: #888; font-weight: 400; font-size: 15px; }
+  .wg-ruler { width: 64px; height: 64px; border-radius: 50%; background: rgba(15,15,20,.82); border: 2px solid rgba(255,255,255,.2);
+              display: grid; place-items: center; }
+  .wg-party { display: flex; gap: 4px; padding: 5px; border-radius: 28px; background: rgba(15,15,20,.82); border: 1px solid rgba(255,255,255,.15); }
+  .wg-party b { height: 46px; padding: 0 18px; border-radius: 23px; display: flex; align-items: center; font-size: 18px; font-weight: 600; color: #bbb; }
+  .wg-party b.on { background: #e0b030; color: #111; }
+  .wg-ruler.armed { background: #ffd23f; color: #111; border-color: #fff; }
+  .wg-ruler svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #audio { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+           color: #fff; font: 28px sans-serif; background: rgba(0,0,0,.7); cursor: default; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="status">Déconnecté…</div>
+<div id="widgets"></div>
+<div id="audio">Touchez l'écran pour activer le son</div>
+<script src="/shared.js"></script>
+<script src="/common.js"></script>
+<script src="/table.js"></script>
+</body>
+</html>
