@@ -40,6 +40,12 @@ FLAGS="--kiosk --password-store=basic --noerrdialogs --disable-infobars --disabl
 CMD="sleep 5; $CHROME $FLAGS http://localhost:$PORT/table"
 mkdir -p ~/.config/labwc
 grep -q table-jdr ~/.config/labwc/autostart 2>/dev/null || echo "sh -c '$CMD' & # table-jdr" >> ~/.config/labwc/autostart
+# Résolution de l'écran de la table : 1920x1080 par défaut (bien plus fluide sur un Pi 4 qu'en 2560x1440).
+# MODE=off bash install-pi.sh pour garder la résolution native de l'écran.
+MODE="${MODE:-1920x1080@60}"
+if [ "$MODE" != off ] && ! grep -q 'table-jdr-mode' ~/.config/labwc/autostart; then
+  echo "sh -c 'o=\$(wlr-randr | head -n1 | cut -d\" \" -f1); wlr-randr --output \$o --mode $MODE' # table-jdr-mode" >> ~/.config/labwc/autostart
+fi
 if [ -f ~/.config/wayfire.ini ] && ! grep -q table-jdr ~/.config/wayfire.ini; then
   printf "\n[autostart]\ntablejdr = sh -c '%s'\n" "$CMD" >> ~/.config/wayfire.ini
 fi
