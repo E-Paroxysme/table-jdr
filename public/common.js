@@ -109,12 +109,24 @@ class Renderer {
       const k = Math.min(1, 2048 / Math.max(map.w, map.h));
       f.canvas.width = Math.max(1, Math.round(map.w * k));
       f.canvas.height = Math.max(1, Math.round(map.h * k));
-      f.k = k; f.key = key; f.rev = state.fog.rev; f.applied = 0;
+      f.k = k; f.key = key; f.rev = state.fog.rev; f.applied = 0; f.pendingImg = null;
     }
     const c = f.canvas.getContext('2d');
     const ops = state.fog.ops;
     for (; f.applied < ops.length; f.applied++) {
       const op = ops[f.applied], k = f.k;
+      if (op.t === 'img') { // brouillard compacté : une image (noir = caché, transparent = découvert)
+        c.globalCompositeOperation = 'source-over';
+        const im = this.image(op.url);
+        if (!im) { // en attendant l'image, tout reste caché ; on reprendra ici à l'image suivante
+          if (f.pendingImg !== op.url) { f.pendingImg = op.url; c.fillStyle = '#000'; c.fillRect(0, 0, f.canvas.width, f.canvas.height); }
+          break;
+        }
+        f.pendingImg = null;
+        c.clearRect(0, 0, f.canvas.width, f.canvas.height);
+        c.drawImage(im, 0, 0, f.canvas.width, f.canvas.height);
+        continue;
+      }
       if (op.t === 'reset') {
         c.globalCompositeOperation = 'source-over';
         c.clearRect(0, 0, f.canvas.width, f.canvas.height);
@@ -212,23 +224,23 @@ class Renderer {
     const map = state.map;
     const isMJ = this.mode === 'mj';
 
-    const camKey = [cam.cx, cam.cy, s, cam.rot || 0, this.W, this.H].join(',');
     if (map) {
       const im = this.image(map.url);
       const g = extra.gridPreview ? Object.assign({}, state.grid, extra.gridPreview) : state.grid;
       const showGrid = (g.show || extra.gridPreview) && g.size * s > 4;
-      this.layer('bg', [camKey, map.url, !!im, showGrid, g.size, g.offX, g.offY, g.color, g.alpha].join('|'), (c) => {
-        c.save(); this.mapSpace(c);
-        if (im) c.drawImage(im, 0, 0, map.w, map.h);
-        if (showGrid) { // grille
-          c.strokeStyle = g.color; c.globalAlpha = g.alpha; c.lineWidth = 1 / s;
-          c.beginPath();
-          for (let x = ((g.offX % g.size) + g.size) % g.size; x <= map.w; x += g.size) { c.moveTo(x, 0); c.lineTo(x, map.h); }
-          for (let y = ((g.offY % g.size) + g.size) % g.size; y <= map.h; y += g.size) { c.moveTo(0, y); c.lineTo(map.w, y); }
-          c.stroke();
-        }
-        c.restore();
-      });
+      // la carte est dessinée directement, en une seule passe : l'image d'origine fait office de « carte prête »
+      // (plus de copie à la taille de l'écran à refaire à chaque mouvement de caméra)
+      const c = ctx;
+      c.save(); this.mapSpace(c);
+      if (im) c.drawImage(im, 0, 0, map.w, map.h);
+      if (showGrid) { // grille
+        c.strokeStyle = g.color; c.globalAlpha = g.alpha; c.lineWidth = 1 / s;
+        c.beginPath();
+        for (let x = ((g.offX % g.size) + g.size) % g.size; x <= map.w; x += g.size) { c.moveTo(x, 0); c.lineTo(x, map.h); }
+        for (let y = ((g.offY % g.size) + g.size) % g.size; y <= map.h; y += g.size) { c.moveTo(0, y); c.lineTo(map.w, y); }
+        c.stroke();
+      }
+      c.restore();
     }
 
     // Dessins
@@ -311,14 +323,22 @@ class Renderer {
           c.globalCompositeOperation = 'source-over';
         }
       }
-      // ombre + brouillard dans un seul calque, refait seulement si la caméra, la vision ou le brouillard changent
+      // ombre + brouillard réunis dans une image à l'échelle de la carte (refaite seulement quand la vision
+      // ou le brouillard changent), puis posée en une seule passe, quelle que soit la position de la caméra
       const useShade = !!(extra.visMasks && !isMJ), alpha = isMJ ? state.settings.fogOpacityMJ : 1;
-      this.layer('fog', [camKey, useShade && this.shadeVer, this.fog.key, this.fog.rev, this.fog.applied, alpha].join('|'), (c) => {
-        c.save(); this.mapSpace(c);
-        if (useShade) { c.globalAlpha = 0.65; c.drawImage(this.shade, 0, 0, map.w, map.h); }
-        c.globalAlpha = alpha; c.drawImage(this.fog.canvas, 0, 0, map.w, map.h);
-        c.restore();
-      });
+      const fc = this.fogComp || (this.fogComp = document.createElement('canvas'));
+      const fkey = [useShade && this.shadeVer, this.fog.key, this.fog.rev, this.fog.applied, this.fog.pendingImg, alpha].join('|');
+      if (this.fogCompKey !== fkey) {
+        this.fogCompKey = fkey;
+        if (fc.width !== this.fog.canvas.width || fc.height !== this.fog.canvas.height) { fc.width = this.fog.canvas.width; fc.height = this.fog.canvas.height; }
+        const c = fc.getContext('2d');
+        c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.clearRect(0, 0, fc.width, fc.height);
+        if (useShade) { c.globalAlpha = 0.65; c.drawImage(this.shade, 0, 0, fc.width, fc.height); }
+        c.globalAlpha = alpha; c.drawImage(this.fog.canvas, 0, 0);
+        c.globalAlpha = 1;
+        if (this.prof) this.prof.repaint_fog = (this.prof.repaint_fog || 0) + 1;
+      }
+      ctx.save(); this.mapSpace(ctx); ctx.drawImage(fc, 0, 0, map.w, map.h); ctx.restore();
     }
 
     lap('brouillard');

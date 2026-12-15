@@ -560,9 +560,17 @@ const SHEETS = {
             slider('Décalage Y', g.offY, 0, g.size, 0.5, (v) => setGrid({ offY: v })))),
 
         sec('Écran de la table', false,
+          field('Résolution de la TV', { native: 'Résolution maximale de l\'écran : le plus net, mais plus lourd pour le Pi',
+            1080: '1920 × 1080 : bien plus fluide sur un Pi 4', auto: 'Selon la carte : 1080p si la carte n\'a pas besoin de plus, sinon native' }[st.screenMode || 'native'],
+            h('span', { class: 'seg' }, [['auto', 'Selon la carte'], ['1080', '1080p'], ['native', 'Native']].map(([k, l]) =>
+              pill(l, (e) => { // pas de re-rendu de la fiche : la section reste ouverte
+                set('screenMode', k);
+                for (const b of e.currentTarget.parentNode.children) b.classList.toggle('on', b === e.currentTarget);
+              }, (st.screenMode || 'native') === k ? 'on' : '')))),
+          h('p', { class: 'hint' }, 'Changer de résolution coupe l\'image de la TV une ou deux secondes. En mode « Selon la carte », cela peut arriver au changement de scène.'),
           number('Diagonale de la TV', st.tvDiagonal, 1, (v) => set('tvDiagonal', v), 'en pouces'),
           number('Case en taille réelle', st.cellMm, 1, (v) => set('cellMm', v), 'en mm, pour le zoom 1:1 (socle 25 mm)'),
-          h('p', { class: 'hint' }, `Résolution vue par la table : ${S.tableScreen.w} × ${S.tableScreen.h}`)),
+          h('p', { class: 'hint' }, `Résolution actuelle de la table : ${(S.tvScreen || S.tableScreen).w} × ${(S.tvScreen || S.tableScreen).h}`)),
 
         sec('Cadre tactile', false,
           toggle('Utiliser le cadre tactile', st.frameEnabled, (v) => { set('frameEnabled', v); setTimeout(renderSheet, 80); },

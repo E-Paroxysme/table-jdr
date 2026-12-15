@@ -171,6 +171,10 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === 'POST' && p === '/api/walls') return handleWalls(req, res);
   if (req.method === 'GET' && p === '/api/perf') return handlePerf(req, res);
+  if (req.method === 'GET' && p === '/api/screen') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify(screenStatus));
+  }
   if (req.method === 'POST' && p === '/api/grid') {
     readBody(req, 1e5).then(async (b) => {
       const { url } = JSON.parse(b.toString());
@@ -274,6 +278,50 @@ async function handleWalls(req, res) {
   } catch (e) { res.writeHead(400); res.end(e.message); }
 }
 
+// ---------- Résolution de l'écran de la table (réglage « Résolution de la TV » dans l'application) ----------
+// 'native' : résolution maximale de l'écran ; '1080' : 1920x1080 ; 'auto' : 1080p si la carte n'a pas besoin de plus.
+// Le serveur pilote l'écran du Pi avec wlr-randr (bureau Wayland labwc/wayfire). Sans wlr-randr, le réglage est ignoré.
+const WL_ENV = { XDG_RUNTIME_DIR: `/run/user/${process.getuid ? process.getuid() : 1000}`, WAYLAND_DISPLAY: 'wayland-0' };
+function wlrRandr(args) {
+  return new Promise((ok) => execFile('wlr-randr', args, { timeout: 5000, env: Object.assign({}, process.env, WL_ENV) },
+    (e, out) => ok(e ? null : String(out))));
+}
+async function screenInfo() {
+  const out = await wlrRandr([]);
+  if (!out) return null;
+  const name = out.split('\n')[0].split(' ')[0];
+  const modes = [...out.matchAll(/(\d+)x(\d+) px, ([\d.]+) Hz([^\n]*)/g)].map((m) => ({
+    w: +m[1], h: +m[2], hz: +m[3], preferred: m[4].includes('preferred'), current: m[4].includes('current'),
+  }));
+  return name && modes.length ? { name, modes } : null;
+}
+let screenTimer = null, screenStatus = { mode: null, note: 'pas encore appliqué' };
+function scheduleScreen() { clearTimeout(screenTimer); screenTimer = setTimeout(() => applyScreen().catch(() => {}), 1200); }
+async function applyScreen() {
+  const want = state.settings.screenMode || 'native';
+  const info = await screenInfo();
+  if (!info) { screenStatus = { mode: null, note: 'wlr-randr indisponible (pas de bureau Wayland ?)' }; return; }
+  const near60 = (list) => list.sort((a, b) => Math.abs(a.hz - 60) - Math.abs(b.hz - 60))[0];
+  const native = info.modes.find((m) => m.preferred) || info.modes.slice().sort((a, b) => b.w * b.h - a.w * a.h)[0];
+  const hd = near60(info.modes.filter((m) => m.w === 1920 && m.h === 1080)) || native;
+  let target = native;
+  if (want === '1080') target = hd;
+  else if (want === 'auto') {
+    // 1080p suffit si, sur un écran 1080p, la carte est déjà affichée à sa taille réelle ou agrandie
+    const sc = state.scenes[state.activeSceneId], map = sc && sc.map;
+    if (map) {
+      const rot = (sc.view && sc.view.rot) || 0, mw = rot % 2 ? map.h : map.w, mh = rot % 2 ? map.w : map.h;
+      const scale = Math.min(hd.w / mw, hd.h / mh) * ((sc.view && sc.view.zoom) || 1);
+      target = scale >= 0.9 ? hd : native;
+    }
+  }
+  const cur = info.modes.find((m) => m.current);
+  screenStatus = { mode: `${target.w}x${target.h}`, note: want };
+  if (cur && cur.w === target.w && cur.h === target.h) return;
+  await wlrRandr(['--output', info.name, '--mode', `${target.w}x${target.h}@${target.hz}`]);
+  console.log(`Écran de la table : ${target.w}x${target.h} (${want})`);
+}
+
 // ---------- Mesures de performance (envoyées par l'écran TV) ----------
 let lastPerf = null;
 const perfMJ = []; // délais aller-retour mesurés par le téléphone
@@ -328,6 +376,8 @@ function dispatch(a) {
   const out = JSON.stringify({ type: 'action', action: a });
   for (const c of wss.clients) if (c.readyState === 1) c.send(out);
   if (!Shared.TRANSIENT.has(a.type)) scheduleSave();
+  if (a.type === 'table.hello' || a.type === 'scene.activate' || a.type === 'map.set' || a.type === 'view.rotate' || a.type === 'view.default'
+    || (a.type === 'settings.set' && a.settings && 'screenMode' in a.settings)) scheduleScreen();
   return true;
 }
 

@@ -93,6 +93,12 @@ Les données (`data/` : scènes, cartes, sons, `state.json`) ne sont pas suivies
 
 Mesures de performance de la TV et du Pi : `http://table-jdr.local:8080/api/perf`.
 
+## Résolution de l'écran et performances
+
+Réglages › Écran de la table › **Résolution de la TV** : *Native* (le plus net), *1080p* (bien plus fluide sur un Pi 4), ou *Selon la carte* (1080p quand la carte n'a pas besoin de plus). Le serveur règle l'écran du Pi lui-même (wlr-randr) ; changer coupe l'image une ou deux secondes.
+
+Le brouillard exploré est compacté automatiquement : au-delà de 200 opérations, la TV en fait une image qui les remplace (sauvegardes et chargements plus légers).
+
 ## Grille automatique, type de scène, vue par défaut
 
 - Au chargement d'une carte, la grille dessinée est détectée automatiquement, puis affichée en rouge pour vérification : « C'est bon », ½, ×2, « Ajuster à la main » ou « Pas de grille ».

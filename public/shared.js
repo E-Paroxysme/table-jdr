@@ -28,6 +28,7 @@
     physicalVision: 4,      // cases : vision des pions physiques (0 = aucune)
     tapPing: true,          // tap court sur la table = ping
     tableMoveTokens: true,  // déplacer les pions virtuels au doigt
+    screenMode: 'native',   // résolution de l'écran de la table : 'native', '1080' ou 'auto' (selon la carte)
     tableDraw: false,       // dessiner au doigt sur la table
     debugTouches: false,
     fogOpacityMJ: 0.5,
@@ -350,7 +351,12 @@
         for (const id in s.tokens) delete s.tokens[id].lastReveal;
         return true;
       case 'fog.undo':
-        if (s.fog.ops.length > 1) { s.fog.ops.pop(); s.fog.rev++; }
+        if (s.fog.ops.length > 1 && s.fog.ops[s.fog.ops.length - 1].t !== 'img') { s.fog.ops.pop(); s.fog.rev++; }
+        return true;
+      case 'fog.compact': // les n premières opérations sont remplacées par une image du brouillard (calculée par la TV)
+        if (typeof a.url !== 'string' || !a.url.startsWith('/uploads/') || a.rev !== s.fog.rev || !(a.n > 0) || a.n > s.fog.ops.length) return false;
+        s.fog.ops = [{ t: 'img', url: a.url }].concat(s.fog.ops.slice(a.n));
+        s.fog.rev++;
         return true;
       case 'fog.enable':
         s.fog.enabled = !!a.enabled;

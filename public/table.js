@@ -706,6 +706,32 @@ function planDraw(live) {
   perfCount('part');
   return { clip };
 }
+// ---------- Compactage du brouillard : quand la liste d'opérations s'allonge, la TV en fait une image
+// (noir = caché) qui remplace toutes ces opérations. Plus léger à sauvegarder, à charger et à rejouer.
+let compacting = false;
+setInterval(() => {
+  if (compacting || !S || !S.map || !S.fog || S.fog.ops.length < 200) return;
+  if (contacts.size || Object.keys(overrides).length) return; // pas pendant qu'on joue au doigt
+  const f = R.fog;
+  if (f.key !== (S.sceneId || '') + '|' + S.map.url + '|' + S.map.w + 'x' + S.map.h || f.rev !== S.fog.rev || f.applied !== S.fog.ops.length || f.pendingImg) return;
+  const n = S.fog.ops.length, rev = S.fog.rev, sceneId = S.sceneId, old = S.fog.ops[0].t === 'img' ? S.fog.ops[0].url : null;
+  compacting = true;
+  f.canvas.toBlob(async (blob) => {
+    try {
+      if (!blob) return;
+      const url = await uploadFile(new File([blob], 'brouillard.png', { type: 'image/png' }));
+      link.send({ type: 'fog.compact', sceneId, url, n, rev });
+      // nettoyage : l'ancienne image, et la nouvelle si le compactage a été refusé (le serveur ne supprime
+      // jamais un fichier encore utilisé)
+      setTimeout(() => {
+        const sc = ROOT && ROOT.scenes[sceneId], used = sc && sc.fog.ops[0] && sc.fog.ops[0].url === url;
+        const urls = [old, used ? null : url].filter(Boolean);
+        if (urls.length) fetch('/api/discard', { method: 'POST', body: JSON.stringify({ urls }) }).catch(() => {});
+      }, 5000);
+    } catch (e) { console.warn('compactage du brouillard', e); } finally { compacting = false; }
+  }, 'image/png');
+}, 15000);
+
 // ---------- Mesures de performance, envoyées au serveur toutes les 5 s (lisibles sur /api/perf)
 const perf = { win: newWin(), hist: [], gpu: gpuInfo() };
 function newWin() { return { t0: performance.now(), frames: 0, gaps: [], js: 0, jsMax: 0, vis: 0, visN: 0, visMax: 0, prof: {}, full: 0, part: 0, skip: 0 }; }
